@@ -2,11 +2,7 @@ import threading
 from typing import Dict, List, Optional, Any
 from datetime import datetime, timezone
 
-class StaleVersionException(Exception):
-    """Exception raised when an incoming context version is less than or equal to the cached version."""
-    def __init__(self, current_version: int):
-        super().__init__(f"Incoming version is stale. Current version is {current_version}.")
-        self.current_version = current_version
+from app.exceptions import StaleVersionException
 
 
 class StateStore:

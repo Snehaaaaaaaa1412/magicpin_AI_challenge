@@ -11,12 +11,17 @@ START_TIME = time.time()
 setup_logging()
 logger = logging.getLogger("vera")
 
+from app.exceptions import setup_exception_handlers
+
 # Initialize the core FastAPI application
 app = FastAPI(
     title="magicpin Vera Merchant Assistant",
     description="Deterministic Decision Engine with LLM Response Composition",
     version=settings.bot_version
 )
+
+# Set up custom exception mapping
+setup_exception_handlers(app)
 
 @app.get("/")
 async def root():
