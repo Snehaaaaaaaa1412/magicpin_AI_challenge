@@ -147,6 +147,7 @@ class StateStore:
                     "turn_index": 1,
                     "auto_reply_streak": 0,
                     "history": [],
+                    "last_campaign_decision": None,
                     "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                 }
             return self._conversations[conversation_id]
@@ -185,8 +186,7 @@ class StateStore:
             if not thread:
                 return None
             for k, v in updates.items():
-                if k in thread:
-                    thread[k] = v
+                thread[k] = v
             thread["updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             return thread
 
