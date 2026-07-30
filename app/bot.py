@@ -11,7 +11,21 @@ START_TIME = time.time()
 setup_logging()
 logger = logging.getLogger("vera")
 
-from app.exceptions import setup_exception_handlers
+from pydantic import BaseModel, Field, ValidationError
+from typing import Dict, Any
+from app.exceptions import ValidationException, setup_exception_handlers
+from app.hydration import (
+    hydrate_category_context,
+    hydrate_merchant_context,
+    hydrate_customer_context,
+    hydrate_trigger_context
+)
+from app.schemas import (
+    CategoryContext,
+    MerchantContext,
+    CustomerContext,
+    TriggerContext
+)
 
 # Initialize the core FastAPI application
 app = FastAPI(
@@ -78,3 +92,77 @@ async def metadata():
         "contact_email": settings.bot_contact_email,
         "version": settings.bot_version
     }
+
+
+class ContextIngestRequest(BaseModel):
+    scope: str = Field(..., description="Scope of the incoming context (category, merchant, customer, trigger)")
+    id: str = Field(..., description="Unique identifier or slug for the context record")
+    version: int = Field(..., description="Context payload version (integer sequence)")
+    payload: Dict[str, Any] = Field(..., description="Raw dictionary containing context parameters")
+
+
+@app.post("/v1/context")
+async def ingest_context(request: ContextIngestRequest):
+    """
+    Ingest and cache contextual layers (Category, Merchant, Customer, Trigger).
+    Applies hydration defaults, runs validation schemas, verifies version conflicts,
+    and stores payload in the thread-safe State Store cache.
+    """
+    scope = request.scope.strip().lower()
+    if scope not in ("category", "merchant", "customer", "trigger"):
+        raise ValidationException(
+            reason="invalid_scope",
+            details=f"Scope '{request.scope}' is invalid. Allowed scopes: category, merchant, customer, trigger"
+        )
+    
+    # 1. Hydrate the dictionary to set safe default lists/dicts
+    raw_payload = request.payload
+    if scope == "category":
+        hydrated = hydrate_category_context(raw_payload)
+    elif scope == "merchant":
+        hydrated = hydrate_merchant_context(raw_payload)
+    elif scope == "customer":
+        hydrated = hydrate_customer_context(raw_payload)
+    else:  # trigger
+        hydrated = hydrate_trigger_context(raw_payload)
+
+    # Inject metadata ids into payloads for schema check matches
+    if scope == "category":
+        hydrated["slug"] = request.id
+    elif scope == "merchant":
+        hydrated["merchant_id"] = request.id
+    elif scope == "customer":
+        hydrated["customer_id"] = request.id
+    elif scope == "trigger":
+        hydrated["id"] = request.id
+
+    # 2. Run structural schema validations
+    try:
+        if scope == "category":
+            CategoryContext(**hydrated)
+        elif scope == "merchant":
+            MerchantContext(**hydrated)
+        elif scope == "customer":
+            CustomerContext(**hydrated)
+        elif scope == "trigger":
+            TriggerContext(**hydrated)
+    except ValidationError as e:
+        # Re-raise as our custom ValidationException to trigger the HTTP 400 handler
+        raise ValidationException(
+            reason="schema_validation_failed",
+            details=str(e)
+        )
+    
+    # 3. Store payload in state cache
+    # This may raise StaleVersionException (mapped to HTTP 409)
+    state_store.push_context(scope, request.id, request.version, raw_payload)
+    
+    logger.info(f"Successfully cached context -> Scope: {scope}, ID: {request.id}, Version: {request.version}")
+    
+    return {
+        "accepted": True,
+        "scope": scope,
+        "id": request.id,
+        "version": request.version
+    }
+
