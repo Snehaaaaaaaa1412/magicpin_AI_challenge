@@ -31,6 +31,10 @@ def parse_datetime(dt_str: Optional[str]) -> Optional[datetime]:
         return None
 
 
+# Pre-compiled regular expression for currency parsing
+RUPEE_PATTERN = re.compile(r"₹\s*([\d,]+)")
+
+
 def parse_rupees(title: Optional[str]) -> Optional[int]:
     """
     Parses numeric rupee values (₹) out of service offer titles.
@@ -41,7 +45,7 @@ def parse_rupees(title: Optional[str]) -> Optional[int]:
     """
     if not title:
         return None
-    match = re.search(r"₹\s*([\d,]+)", title)
+    match = RUPEE_PATTERN.search(title)
     if not match:
         return None
     try:
