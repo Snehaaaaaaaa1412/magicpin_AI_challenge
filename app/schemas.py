@@ -17,9 +17,18 @@ class VoiceProfile(BaseModel):
 
 class PeerStats(BaseModel):
     avg_rating: float
-    avg_reviews: int
+    avg_reviews: Optional[int] = Field(default=0, alias="avg_review_count")
+    avg_review_count: Optional[int] = None
+    avg_views_30d: Optional[int] = 0
+    avg_calls_30d: Optional[int] = 0
+    avg_directions_30d: Optional[int] = 0
     avg_ctr: float
+    avg_leads_30d: Optional[int] = 0
+    retention_6mo_median_pct: Optional[float] = 0.0
     scope: str
+
+    class Config:
+        populate_by_name = True
 
 class DigestItem(BaseModel):
     id: str
